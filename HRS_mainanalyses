@@ -1,0 +1,155 @@
+*Use RAND HRS Longitudinal file specified in README
+
+*****************************************************************
+*CLEANING STAGE 1*
+*****************************************************************
+*Creating cognitive functioning outcome
+gen r7recall = r7tr20
+gen r14recall=.
+replace r14recall = r14tr20p
+replace r14recall=r14tr20w if r14tr20p==.w
+gen r15recall=.
+replace r15recall = r15tr20p
+replace r15recall=r15tr20w if r15tr20p==.w
+gen r7orient=.
+replace r7orient=r7dy+r7mo+r7yr+r7dw if !missing(r7dy,r7mo,r7yr,r7dw)
+gen r14orient=.
+replace r14orient=r14dyp+r14mop+r14yrp+r14dwp if !missing(r14dyp,r14mop,r14yrp,r14dwp)
+gen r7cfscore=.
+replace r7cfscore=r7recall+r7orient if !missing(r7recall,r7orient)
+gen r14cfscore=.
+replace r14cfscore=r14recall+r14orient if !missing(r14recall,r14orient)
+
+*Recoding Wealth (using Consumer Price Index 2010=100)
+*https://data.worldbank.org/indicator/FP.CPI.TOTL?end=2023&locations=US&skipRedirection=true&start=1960&view=chart 
+*Wave 7 = 2004
+gen h7atotb_iadj = h7atotb/.866
+*Wave 14 = 2018
+gen h14atotb_iadj = h14atotb/1.152
+
+*Recoding BMI (>=30 is obese according to CDC)
+gen r7bmi_o=.
+replace r7bmi_o=0 if r7bmi<30
+replace r7bmi_o=1 if r7bmi>=30
+gen r14bmi_o=.
+replace r14bmi_o=0 if r14bmi<30
+replace r14bmi_o=1 if r14bmi>=30
+
+*Recoding age groups
+  gen r7agegroup=.
+ replace r7agegroup=1 if r7agey_m>=65 & r7agey_m<75
+ replace r7agegroup=2 if r7agey_m>=75 & r7agey_m<85
+ replace r7agegroup=3 if r7agey_m>=85
+ replace r7agegroup=. if r7agey_m<65
+ label values r7agegroup r7agegroup_l
+ label define r7agegroup_l 1 "65-74" 2 "75-84" 3 "85+"
+   gen r14agegroup=.
+ replace r14agegroup=1 if r14agey_m>=65 & r14agey_m<75
+ replace r14agegroup=2 if r14agey_m>=75 & r14agey_m<85
+ replace r14agegroup=3 if r14agey_m>=85
+  replace r14agegroup=. if r14agey_m<65
+ label values r14agegroup r14agegroup_l
+ label define r14agegroup_l 1 "65-74" 2 "75-84" 3 "85+"
+
+*****************************************************************
+*ANALYTIC SAMPLES*
+*****************************************************************
+
+ preserve 
+ keep if !missing(r7agegroup,ragender,r7recall,r7orient,r7cfscore,raeduc,h7atotb_iadj,r7mstat,r7smoken,r7smokev,r7drinkd,r7mdactx,r7ltactx,r7stroke,r7hibpe,r7hearte,r7diabe,r7psyche)
+ 
+ keep hhidpn r7agegroup ragender r7recall r7orient r7cfscore raeduc h7atotb_iadj r7mstat r7smoken r7smokev r7drinkd r7mdactx r7ltactx r7stroke r7hibpe r7hearte r7diabe r7psyche r7wtresp
+ 
+ gen wave=7
+ rename r7agegroup agegroup
+ rename r7recall recall
+ rename r7orient orient_datename
+ rename r7cfscore cfscore
+ rename h7atotb_iadj totalassets
+ rename r7mstat marstat
+ rename r7smoken smoke_now
+ rename r7smokev smoke_ev
+ rename r7drinkd daysdrinkwk 
+ rename r7mdactx modact
+ rename r7ltactx ltact
+ rename r7stroke stroke
+ rename r7hibpe hibpe
+ rename r7hearte hearte
+ rename r7diabe diabe
+ rename r7psyche psyche
+ rename r7wtresp wtresp
+ 
+ tab ragender 
+ 
+ save "wave7_2004_hrs", replace
+ restore
+ 
+  preserve 
+ keep if !missing(r14agegroup,ragender,r14recall,r14orient,r14cfscore,raeduc,h14atotb_iadj,r14mstat,r14smoken,r14smokev,r14drinkd,r14mdactx,r14ltactx,r14stroke,r14hibpe,r14hearte,r14diabe,r14psyche)
+ 
+ keep hhidpn r14agegroup ragender r14recall r14orient r14cfscore raeduc h14atotb_iadj r14mstat r14smoken r14smokev r14drinkd r14mdactx r14ltactx r14stroke r14hibpe r14hearte r14diabe r14psyche r14wtresp
+ 
+ gen wave=14
+ rename r14agegroup agegroup
+ rename r14recall recall
+ rename r14orient orient_datename
+ rename r14cfscore cfscore
+ rename h14atotb_iadj totalassets
+ rename r14mstat marstat
+ rename r14smoken smoke_now
+ rename r14smokev smoke_ev
+ rename r14drinkd daysdrinkwk 
+ rename r14mdactx modact
+ rename r14ltactx ltact
+ rename r14stroke stroke
+ rename r14hibpe hibpe
+ rename r14hearte hearte
+ rename r14diabe diabe
+ rename r14psyche psyche
+ rename r14wtresp wtresp
+ 
+ tab ragender 
+ 
+ save "wave14_2018_hrs", replace
+ restore
+
+*****************************************************************
+*CLEANING STAGE 2*
+*****************************************************************
+clear 
+
+use "wave7_2004_hrs"
+append using "wave14_2018_hrs"
+
+gen decompwave=.
+replace decompwave=2 if wave==7
+replace decompwave=1 if wave==14
+
+recode marstat (1/3=0) (4/5=1) (7=2) (8=3), gen(marstat_rev)
+label values marstat_rev marstat_rev_l
+label define marstat_rev_l 0 "Married or partnered" 1 "Separated or divorced" 2 "Widowed" 3 "Never married"
+
+recode raeduc (2/3=2) (4=3) (5=4), gen(raeduc_rev)
+label values raeduc_rev raeduc_rev_l
+label define raeduc_rev_l 1 "Less than HS" 2 "HS graduate or GED" 3 "Some college" 4 "College and above"
+
+recode modact (5=0) (1/4=1), gen(modact_any)
+
+save "hrs_wave7wave14", replace
+
+*****************************************************************
+*MAIN ANALYSES: Oaxaca-Blinder*
+*****************************************************************
+
+*male, CF score (recall+orient)
+xi3: oaxaca cfscore i.agegroup i.raeduc_rev totalassets i.marstat_rev ///
+smoke_now daysdrinkwk modact_any stroke hibpe hearte diabe psyche ///
+if ragender==1 [aweight=wtresp], ///
+by(decompwave) relax noisily detail pooled
+
+*female, CF score (recall+orient)
+xi3: oaxaca cfscore i.agegroup i.raeduc_rev totalassets i.marstat_rev ///
+smoke_now daysdrinkwk modact_any stroke hibpe hearte diabe psyche ///
+if ragender==2 [aweight=wtresp], ///
+by(decompwave) relax noisily detail pooled
+
