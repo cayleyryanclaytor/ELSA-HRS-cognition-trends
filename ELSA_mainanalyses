@@ -1,0 +1,128 @@
+*Use Harmonized ELSA G.3 specified in README
+
+*****************************************************************
+*CLEANING STAGE 1*
+*****************************************************************
+*Creating cognitive functioning outcome
+gen r2cogscore = r2tr20+r2orient
+gen r9cogscore = r9tr20+r9orient
+
+*Recoding Wealth (using World Bank Consumer Price index, data updated 6/28/24)
+*Wave 2 = 2004
+gen h2atotb_iadj = h2atotb/0.863140374
+*Wave 9 = 2018
+gen h9atotb_iadj = h9atotb/1.175790642
+
+*Recoding age groups
+  gen r2agegroup=.
+ replace r2agegroup=1 if r2agey>=65 & r2agey<75
+ replace r2agegroup=2 if r2agey>=75 & r2agey<85
+ replace r2agegroup=3 if r2agey>=85
+ replace r2agegroup=. if r2agey<65
+ label values r2agegroup r2agegroup_l
+ label define r2agegroup_l 1 "65-74" 2 "75-84" 3 "85+"
+   gen r9agegroup=.
+ replace r9agegroup=1 if r9agey>=65 & r9agey<75
+ replace r9agegroup=2 if r9agey>=75 & r9agey<85
+ replace r9agegroup=3 if r9agey>=85
+  replace r9agegroup=. if r9agey<65
+ label values r9agegroup r9agegroup_l
+ label define r9agegroup_l 1 "65-74" 2 "75-84" 3 "85+"
+
+*****************************************************************
+*ANALYTIC SAMPLES*
+*****************************************************************
+
+ preserve 
+ keep if !missing(r2agegroup,ragender,r2cogscore,r2tr20,r2orient,raeduc_e,h2atotb_iadj,r2mstat,r2smoken,r2smokev,r2drinkd_e,r2mdactx_e,r2ltactx_e,r2stroke,r2hibpe,r2hearte,r2diabe,r2psyche)
+ 
+ keep idauniq r2agegroup ragender r2cogscore r2tr20 r2orient raeduc_e h2atotb_iadj r2mstat r2smoken r2smokev r2drinkd_e r2mdactx_e r2ltactx_e r2stroke r2hibpe r2hearte r2diabe r2psyche r2cwtresp
+ 
+ gen wave=2
+ rename r2agegroup agegroup
+ rename r2cogscore cogscore
+ rename r2tr20 recall20
+ rename r2orient orient
+ rename h2atotb_iadj totalassets
+ rename r2mstat marstat
+ rename r2smoken smoke_now
+ rename r2smokev smoke_ev
+ rename r2drinkd_e daysdrinkwk
+ rename r2mdactx_e modact
+ rename r2ltactx_e ltact
+ rename r2stroke stroke
+ rename r2hibpe hibpe
+ rename r2hearte hearte
+ rename r2diabe diabe
+ rename r2psyche psyche
+ rename r2cwtresp wtresp
+ 
+ tab ragender 
+ 
+ save "wave2_2004_elsa", replace
+ restore
+ 
+ preserve 
+ keep if !missing(r9agegroup,ragender,r9cogscore,r9tr20,r9orient,raeduc_e,h9atotb_iadj,r9mstat,r9smoken,r9smokev,r9drinkd_e,r9mdactx_e,r9ltactx_e,r9stroke,r9hibpe,r9hearte,r9diabe,r9psyche)
+ 
+ keep idauniq r9agegroup ragender r9cogscore r9tr20 r9orient raeduc_e h9atotb_iadj r9mstat r9smoken r9smokev r9drinkd_e r9mdactx_e r9ltactx_e r9stroke r9hibpe r9hearte r9diabe r9psyche r9cwtresp
+ 
+ gen wave=9
+ rename r9agegroup agegroup
+ rename r9cogscore cogscore
+ rename r9tr20 recall20
+ rename r9orient orient
+ rename h9atotb_iadj totalassets
+ rename r9mstat marstat
+ rename r9smoken smoke_now
+ rename r9smokev smoke_ev
+ rename r9drinkd_e daysdrinkwk
+ rename r9mdactx_e modact
+ rename r9ltactx_e ltact
+ rename r9stroke stroke
+ rename r9hibpe hibpe
+ rename r9hearte hearte
+ rename r9diabe diabe
+ rename r9psyche psyche
+ rename r9cwtresp wtresp
+ 
+ tab ragender 
+ 
+ save "wave9_2018_elsa", replace
+ restore
+
+*****************************************************************
+*CLEANING STAGE 2*
+*****************************************************************
+clear 
+
+use "wave2_2004_elsa"
+append using "wave9_2018_elsa"
+
+gen decompwave=.
+replace decompwave=2 if wave==2
+replace decompwave=1 if wave==9
+
+recode marstat (1/3=0) (4/5=1) (7=2) (8=3), gen(marstat_rev)
+label values marstat_rev marstat_rev_l
+label define marstat_rev_l 0 "Married or partnered" 1 "Separated or divorced" 2 "Widowed" 3 "Never married"
+
+recode modact (5=0) (1/4=1), gen(modact_any)
+
+save "elsa_wave2wave9", replace 
+
+*****************************************************************
+*MAIN ANALYSES: Oaxaca-Blinder*
+*****************************************************************
+
+*male, recall+orientation cog score
+xi3: oaxaca cogscore i.agegroup i.raeduc_e totalassets i.marstat_rev ///
+smoke_now daysdrinkwk modact_any stroke hibpe hearte diabe psyche ///
+if ragender==1 [aweight=wtresp], ///
+by(decompwave) noisily detail pooled
+
+*female, recall+orientation cog score
+xi3: oaxaca cogscore i.agegroup i.raeduc_e totalassets i.marstat_rev ///
+smoke_now daysdrinkwk modact_any stroke hibpe hearte diabe psyche ///
+if ragender==2 [aweight=wtresp], ///
+by(decompwave) noisily detail pooled
